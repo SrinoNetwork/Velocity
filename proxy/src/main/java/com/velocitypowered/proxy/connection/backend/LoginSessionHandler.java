@@ -196,14 +196,21 @@ public class LoginSessionHandler implements MinecraftSessionHandler {
         // server only replies once it has received it, so both directions switch over here.
         smc.setCompressionThreshold(pendingCompressionThreshold);
       }
-      smc.setActiveSessionHandler(StateRegistry.CONFIG, new ConfigSessionHandler(server, serverConn, resultFuture));
+      final ConfigSessionHandler configHandler = new ConfigSessionHandler(server, serverConn, resultFuture);
+      smc.setActiveSessionHandler(StateRegistry.CONFIG, configHandler);
       ConnectedPlayer player = serverConn.getPlayer();
       if (player.getClientSettingsPacket() != null) {
         smc.write(player.getClientSettingsPacket());
       }
       if (player.getConnection().getActiveSessionHandler() instanceof ClientPlaySessionHandler clientPlaySessionHandler) {
-        smc.setAutoReading(false);
-        clientPlaySessionHandler.doSwitch().thenRunAsync(() -> smc.setAutoReading(true), smc.eventLoop());
+        if (clientPlaySessionHandler.canSwitchSeamlessly()) {
+          // Srino: try to keep the client in play, see ConfigSessionHandler#startSeamlessAttempt
+          configHandler.startSeamlessAttempt();
+          clientPlaySessionHandler.doSeamlessSwitch();
+        } else {
+          smc.setAutoReading(false);
+          clientPlaySessionHandler.doSwitch().thenRunAsync(() -> smc.setAutoReading(true), smc.eventLoop());
+        }
       } else {
         // Initial login - the player is already in configuration state.
         server.getEventManager().fireAndForget(new PlayerEnteredConfigurationEvent(player, serverConn));
