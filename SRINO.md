@@ -37,6 +37,9 @@ dimension, `ClientPacketListener.startWaitingForNewLevel`), so a switch without 
   (`ClientPlaySessionHandler.doSwitchWithoutLoadingScreen`), and PlayerLoaded to the backend.
   Everything else (chunks, position, inventory, attributes, abilities, health, time, border,
   difficulty, tab list) the new backend sends on join.
+- The tab list is cleared except the player's own entry: the client keeps its player, which caches
+  that entry and reads its game mode from it (spectator noclip, the spectator head in F5). A removed
+  and re-added own entry stays frozen at the old server's game mode (`VelocityTabList.clearAllExcept`).
 - The client stops ticking its player while no chunk is loaded under it, so it waits in place until
   the new chunks arrive (no fall).
 - Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.3); add a column for every new
