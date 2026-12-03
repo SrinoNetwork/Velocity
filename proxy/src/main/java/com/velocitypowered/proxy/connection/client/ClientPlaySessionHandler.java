@@ -77,6 +77,7 @@ import com.velocitypowered.proxy.protocol.packet.scoreboard.SetObjectivePacket;
 import com.velocitypowered.proxy.protocol.packet.scoreboard.SetPlayerTeamPacket;
 import com.velocitypowered.proxy.protocol.packet.title.GenericTitlePacket;
 import com.velocitypowered.proxy.protocol.util.PluginMessageUtil;
+import com.velocitypowered.proxy.tablist.VelocityTabList;
 import com.velocitypowered.proxy.util.CharacterUtil;
 import com.velocitypowered.proxy.util.except.QuietRuntimeException;
 import io.netty.buffer.ByteBuf;
@@ -718,16 +719,20 @@ public class ClientPlaySessionHandler implements MinecraftSessionHandler {
       // Required for Legacy Forge
       player.getPhase().onFirstJoin(player);
     } else {
-      // Clear tab list to avoid duplicate entries
-      player.getTabList().clearAll();
-      if (seamlessDeferred != null) {
-        removeSeamlessLeftovers();
-      }
-
       // The player is switching from a server already, so we need to tell the client to change
       // entity IDs and send new dimension information.
       final SeamlessPacketIds noLoadingScreenIds = seamlessDeferred != null
           ? noLoadingScreenIds(joinGame, destination) : null;
+      // Clear tab list to avoid duplicate entries. Srino: without JoinGame and Respawn the client
+      // keeps its player, which caches its own entry (game mode, spectator noclip): keep that one.
+      if (noLoadingScreenIds != null && player.getTabList() instanceof VelocityTabList tabList) {
+        tabList.clearAllExcept(player.getUniqueId());
+      } else {
+        player.getTabList().clearAll();
+      }
+      if (seamlessDeferred != null) {
+        removeSeamlessLeftovers();
+      }
       if (noLoadingScreenIds != null) {
         this.doSwitchWithoutLoadingScreen(joinGame, destination, noLoadingScreenIds);
       } else {

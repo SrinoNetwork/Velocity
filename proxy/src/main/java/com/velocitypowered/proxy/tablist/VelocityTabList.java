@@ -224,6 +224,24 @@ public class VelocityTabList implements InternalTabList {
     this.entries.clear();
   }
 
+  /**
+   * Srino: like {@link #clearAll()}, but keeps the entry of {@code keep}. For a switch where the
+   * client keeps its player (no JoinGame, no Respawn): the client caches its own tab entry on the
+   * player and reads its game mode from it (spectator noclip). A removed and re-added own entry is
+   * a new object the player never sees, so its game mode would stay frozen at the old server's.
+   * The new backend's own add then updates the kept entry.
+   *
+   * @param keep the uuid whose entry stays
+   */
+  public void clearAllExcept(UUID keep) {
+    List<UUID> remove = new ArrayList<>(this.entries.keySet());
+    remove.remove(keep);
+    if (!remove.isEmpty()) {
+      this.connection.delayedWrite(new RemovePlayerInfoPacket(remove));
+    }
+    this.entries.keySet().retainAll(List.of(keep));
+  }
+
   @Override
   public TabListEntry buildEntry(GameProfile profile, @Nullable Component displayName, int latency,
       int gameMode,
