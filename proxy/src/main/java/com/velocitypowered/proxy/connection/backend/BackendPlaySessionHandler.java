@@ -42,6 +42,7 @@ import com.velocitypowered.proxy.connection.MinecraftSessionHandler;
 import com.velocitypowered.proxy.connection.client.ClientPlaySessionHandler;
 import com.velocitypowered.proxy.connection.client.ConnectedPlayer;
 import com.velocitypowered.proxy.connection.client.SeamlessPacketIds;
+import com.velocitypowered.proxy.connection.client.SeamlessSwitchState;
 import com.velocitypowered.proxy.connection.player.resourcepack.VelocityResourcePackInfo;
 import com.velocitypowered.proxy.connection.player.resourcepack.handler.ResourcePackHandler;
 import com.velocitypowered.proxy.connection.util.ConnectionMessages;
@@ -244,6 +245,14 @@ public class BackendPlaySessionHandler implements MinecraftSessionHandler {
       serverConn.getPlayer().seamlessSwitch().bossBars().add(packet.getUuid());
     } else if (packet.getAction() == BossBarPacket.REMOVE) {
       serverConn.getPlayer().seamlessSwitch().bossBars().remove(packet.getUuid());
+    }
+    if (SeamlessSwitchState.BOSSBAR_DEBUG
+        && (packet.getAction() == BossBarPacket.ADD || packet.getAction() == BossBarPacket.REMOVE)) {
+      logger.info("[bossbar] {} from {}: {} {} (client state {}, tracked {})",
+          serverConn.getPlayer().getUsername(), serverConn.getServerInfo().getName(),
+          packet.getAction() == BossBarPacket.ADD ? "add" : "remove", packet.getUuid(),
+          serverConn.getPlayer().getConnection().getState(),
+          serverConn.getPlayer().seamlessSwitch().bossBars().size());
     }
     return false; // forward
   }
