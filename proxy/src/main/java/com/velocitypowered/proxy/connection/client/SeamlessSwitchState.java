@@ -25,6 +25,7 @@ import com.velocitypowered.proxy.protocol.packet.JoinGamePacket;
 import com.velocitypowered.proxy.protocol.packet.RespawnPacket;
 import com.velocitypowered.proxy.protocol.packet.config.KnownPacksPacket;
 import io.netty.buffer.ByteBuf;
+import io.netty.util.ReferenceCountUtil;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.io.DataOutputStream;
@@ -46,6 +47,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.nbt.BinaryTag;
 import net.kyori.adventure.nbt.BinaryTagType;
@@ -67,10 +69,17 @@ public final class SeamlessSwitchState {
   private @Nullable KnownPacksPacket pendingKnownPacksResponse;
   private boolean swallowKnownPacksResponse;
 
-  private final Set<String> objectives = new LinkedHashSet<>();
-  private final Set<String> teams = new LinkedHashSet<>();
-  private final Set<UUID> bossBars = new LinkedHashSet<>();
-  private @Nullable List<MinecraftPacket> deferredForJoin;
+  /**
+   * Srino: -Dvelocity.srino.bossbarDebug=true logs every backend boss bar add and remove and what a
+   * switch removes or clears, to find a bar the client keeps that no backend shows any more.
+   */
+  public static final boolean BOSSBAR_DEBUG = Boolean.getBoolean("velocity.srino.bossbarDebug");
+
+  // Written by the backend's event loop, read and cleared by the next backend's or the client's.
+  private final Set<String> objectives = ConcurrentHashMap.newKeySet();
+  private final Set<String> teams = ConcurrentHashMap.newKeySet();
+  private final Set<UUID> bossBars = ConcurrentHashMap.newKeySet();
+  private volatile @Nullable List<MinecraftPacket> deferredForJoin;
 
   public synchronized @Nullable Fingerprint clientFingerprint() {
     return clientFingerprint;
@@ -111,7 +120,11 @@ public final class SeamlessSwitchState {
    * configuration had for the client that also exists in play.
    */
   public void setDeferredForJoin(List<MinecraftPacket> packets) {
+    List<MinecraftPacket> stale = this.deferredForJoin;
     this.deferredForJoin = packets;
+    if (stale != null) {
+      stale.forEach(ReferenceCountUtil::release);
+    }
   }
 
   /**
@@ -235,6 +248,12 @@ public final class SeamlessSwitchState {
     clientEntityId = Integer.MIN_VALUE;
     clientSpawn = null;
     clearClientWorld();
+    // A seamless switch that skipped its configuration but never got its JoinGame (kicked in
+    // between) must not turn the next, reconfigured JoinGame into a seamless one.
+    List<MinecraftPacket> stale = takeDeferredForJoin();
+    if (stale != null) {
+      stale.forEach(ReferenceCountUtil::release);
+    }
   }
 
   private int lastRemovedChunks;

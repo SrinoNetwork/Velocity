@@ -1384,6 +1384,10 @@ public class ConnectedPlayer implements MinecraftConnectionAssociation, Player, 
           }
           connection.write(StartUpdatePacket.INSTANCE);
           connection.pendingConfigurationSwitch = true;
+          if (SeamlessSwitchState.BOSSBAR_DEBUG) {
+            logger.info("[bossbar] {}: reconfiguration, the client drops {}", getUsername(),
+                seamlessSwitchState.bossBars());
+          }
           seamlessSwitchState.clearClientLeftovers();
           connection.getChannel().pipeline().get(MinecraftEncoder.class).setState(StateRegistry.CONFIG);
           // Make sure we don't send any play packets to the player after update start

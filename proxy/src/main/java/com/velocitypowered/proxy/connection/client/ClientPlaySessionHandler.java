@@ -696,6 +696,10 @@ public class ClientPlaySessionHandler implements MinecraftSessionHandler {
       deletePacket.setAction(BossBarPacket.REMOVE);
       player.getConnection().delayedWrite(deletePacket);
     }
+    if (SeamlessSwitchState.BOSSBAR_DEBUG) {
+      logger.info("[bossbar] {}: switch without reconfiguration removes {}", player.getUsername(),
+          state.bossBars());
+    }
     state.clearClientLeftovers();
   }
 
