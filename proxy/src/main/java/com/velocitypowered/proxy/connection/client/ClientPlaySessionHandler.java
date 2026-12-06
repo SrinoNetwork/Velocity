@@ -84,6 +84,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
+import it.unimi.dsi.fastutil.ints.Int2DoubleMap;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import java.time.Instant;
@@ -911,6 +912,17 @@ public class ClientPlaySessionHandler implements MinecraftSessionHandler {
         ProtocolUtils.writeVarInt(buf, effects.nextInt());
         client.delayedWrite(buf);
       }
+      if (!state.attributes().isEmpty() && ids.updateAttributes() >= 0) {
+        ByteBuf buf = rawPacket(client, ids.updateAttributes());
+        ProtocolUtils.writeVarInt(buf, self);
+        ProtocolUtils.writeVarInt(buf, state.attributes().size());
+        for (Int2DoubleMap.Entry entry : state.attributes().int2DoubleEntrySet()) {
+          ProtocolUtils.writeVarInt(buf, entry.getIntKey());
+          buf.writeDouble(entry.getDoubleValue());
+          ProtocolUtils.writeVarInt(buf, 0);
+        }
+        client.delayedWrite(buf);
+      }
     }
     if (ids.trackedWaypoint() >= 0) {
       for (byte[] waypoint : state.waypoints().values()) {
@@ -967,6 +979,18 @@ public class ClientPlaySessionHandler implements MinecraftSessionHandler {
     ByteBuf camera = rawPacket(client, ids.setCamera());
     ProtocolUtils.writeVarInt(camera, self);
     client.delayedWrite(camera);
+    if (ids.setEntityData() >= 0) {
+      ByteBuf entityData = rawPacket(client, ids.setEntityData());
+      ProtocolUtils.writeVarInt(entityData, self);
+      entityData.writeByte(0); // Entity.DATA_SHARED_FLAGS_ID
+      ProtocolUtils.writeVarInt(entityData, 0); // EntityDataSerializers.BYTE
+      entityData.writeByte(0);
+      entityData.writeByte(8); // LivingEntity.DATA_LIVING_ENTITY_FLAGS (isUsingItem, riptide)
+      ProtocolUtils.writeVarInt(entityData, 0); // EntityDataSerializers.BYTE
+      entityData.writeByte(0);
+      entityData.writeByte(0xFF);
+      client.delayedWrite(entityData);
+    }
 
     // The client never reloads its level, so it sends no PlayerLoaded; the backend waits for one.
     destination.ensureConnected().delayedWrite(ServerboundPlayerLoadedPacket.INSTANCE);

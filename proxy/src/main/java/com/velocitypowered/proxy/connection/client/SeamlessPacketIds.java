@@ -42,24 +42,51 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * @param stopSound            clientbound, byte flags
  * @param trackedWaypoint      clientbound, varint operation, waypoint (from 1.21.6)
  * @param setCamera            clientbound, varint entity id
+ * @param updateAttributes     clientbound, varint entity id, list of attribute snapshots
+ * @param setEntityData        clientbound, varint entity id, metadata entries terminated by 0xFF
+ * @param hasCameraAttribute   true from 1.21.6 (camera_distance inserted at id 8, waypoints at 33-34)
  */
 public record SeamlessPacketIds(int forgetLevelChunk, int levelChunkWithLight, int addEntity,
     int addExperienceOrb, int removeEntities, int updateMobEffect, int removeMobEffect,
     int gameEvent, int setChunkCacheRadius, int setSimulationDistance, int entityEvent,
-    int containerClose, int stopSound, int trackedWaypoint, int setCamera) {
+    int containerClose, int stopSound, int trackedWaypoint, int setCamera, int updateAttributes,
+    int setEntityData, boolean hasCameraAttribute) {
+
+  private static final double[] PLAYER_ATTR_DEFAULTS_1_21_4 = {
+      0.0, 0.0, 1.0, 0.0, 4.0, 1.0, 4.5, 1.0,
+      0.0, 3.0, 1.0, 0.4, 32.0, 0.08, 0.41999998688697815, 0.0,
+      0.0, 0.0, 20.0, 0.0, 0.0, 0.10000000149011612, 0.0, 3.0,
+      1.0, 0.3, 0.0, 0.6, 0.2, 0.0, 10.0, 0.0
+  };
+
+  private static final double[] PLAYER_ATTR_DEFAULTS_1_21_6 = {
+      0.0, 0.0, 1.0, 0.0, 4.0, 1.0, 4.5, 1.0, 4.0,
+      0.0, 3.0, 1.0, 0.4, 32.0, 0.08, 0.41999998688697815, 0.0,
+      0.0, 0.0, 20.0, 0.0, 0.0, 0.10000000149011612, 0.0, 3.0,
+      1.0, 0.3, 0.0, 0.6, 0.2, 0.0, 10.0, 0.0, 6.0E7, 6.0E7
+  };
 
   private static final SeamlessPacketIds V1_21_4 = new SeamlessPacketIds(0x22, 0x28, 0x01, 0x02,
-      0x47, 0x7D, 0x48, 0x23, 0x59, 0x69, 0x1F, 0x12, 0x71, -1, 0x57);
+      0x47, 0x7D, 0x48, 0x23, 0x59, 0x69, 0x1F, 0x12, 0x71, -1, 0x57, 0x7C, 0x5D, false);
   private static final SeamlessPacketIds V1_21_5 = new SeamlessPacketIds(0x21, 0x27, 0x01, -1,
-      0x46, 0x7D, 0x47, 0x22, 0x58, 0x68, 0x1E, 0x11, 0x70, -1, 0x56);
+      0x46, 0x7D, 0x47, 0x22, 0x58, 0x68, 0x1E, 0x11, 0x70, -1, 0x56, 0x7C, 0x5C, false);
   private static final SeamlessPacketIds V1_21_6 = new SeamlessPacketIds(0x21, 0x27, 0x01, -1,
-      0x46, 0x7D, 0x47, 0x22, 0x58, 0x68, 0x1E, 0x11, 0x70, 0x83, 0x56);
+      0x46, 0x7D, 0x47, 0x22, 0x58, 0x68, 0x1E, 0x11, 0x70, 0x83, 0x56, 0x7C, 0x5C, true);
   private static final SeamlessPacketIds V1_21_9 = new SeamlessPacketIds(0x25, 0x2C, 0x01, -1,
-      0x4B, 0x82, 0x4C, 0x26, 0x5D, 0x6D, 0x22, 0x11, 0x75, 0x88, 0x5B);
+      0x4B, 0x82, 0x4C, 0x26, 0x5D, 0x6D, 0x22, 0x11, 0x75, 0x88, 0x5B, 0x81, 0x61, true);
   private static final SeamlessPacketIds V26_1 = new SeamlessPacketIds(0x25, 0x2D, 0x01, -1,
-      0x4D, 0x84, 0x4E, 0x26, 0x5F, 0x6F, 0x22, 0x11, 0x77, 0x8A, 0x5D);
+      0x4D, 0x84, 0x4E, 0x26, 0x5F, 0x6F, 0x22, 0x11, 0x77, 0x8A, 0x5D, 0x83, 0x63, true);
   private static final SeamlessPacketIds V26_3 = new SeamlessPacketIds(0x26, 0x2E, 0x01, -1,
-      0x4E, 0x87, 0x4F, 0x27, 0x61, 0x71, 0x22, 0x11, 0x79, 0x8D, 0x5F);
+      0x4E, 0x87, 0x4F, 0x27, 0x61, 0x71, 0x22, 0x11, 0x79, 0x8D, 0x5F, 0x86, 0x65, true);
+
+  /**
+   * Returns the vanilla player default base value for a built-in attribute registry id, or
+   * {@code fallback} if the id is outside the known table.
+   */
+  public double defaultPlayerAttributeBase(int attrId, double fallback) {
+    double[] defaults = hasCameraAttribute ? PLAYER_ATTR_DEFAULTS_1_21_6 : PLAYER_ATTR_DEFAULTS_1_21_4;
+    return attrId >= 0 && attrId < defaults.length ? defaults[attrId] : fallback;
+  }
 
   /**
    * Returns the ids for a protocol version, null when the version is not supported (older than
