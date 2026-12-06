@@ -26,6 +26,8 @@ import com.velocitypowered.proxy.protocol.packet.RespawnPacket;
 import com.velocitypowered.proxy.protocol.packet.config.KnownPacksPacket;
 import io.netty.buffer.ByteBuf;
 import io.netty.util.ReferenceCountUtil;
+import it.unimi.dsi.fastutil.ints.Int2DoubleMap;
+import it.unimi.dsi.fastutil.ints.Int2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.io.DataOutputStream;
@@ -166,6 +168,8 @@ public final class SeamlessSwitchState {
   private final LongOpenHashSet chunks = new LongOpenHashSet();
   private final IntOpenHashSet entities = new IntOpenHashSet();
   private final IntOpenHashSet effects = new IntOpenHashSet();
+  // attribute registry id -> vanilla player default base value to restore on switch
+  private final Int2DoubleOpenHashMap attributes = new Int2DoubleOpenHashMap();
   // waypoint identifier bytes -> the waypoint as the backend sent it last
   private final Map<ByteBuffer, byte[]> waypoints = new HashMap<>();
 
@@ -225,20 +229,14 @@ public final class SeamlessSwitchState {
   }
 
   /**
-   * The client got a Respawn: always a new player entity (no effects), a new level when the
-   * dimension changed.
+   * The client got a Respawn: in 1.20.5+ always a new level and new player entity.
    */
   public void onClientRespawn(RespawnPacket respawn) {
-    effects.clear();
+    clearClientWorld();
     if (clientSpawn == null) {
       return;
     }
-    ClientSpawn next = ClientSpawn.of(respawn, clientSpawn.hardcore());
-    if (!Objects.equals(next.levelName(), clientSpawn.levelName())) {
-      chunks.clear();
-      entities.clear();
-    }
-    clientSpawn = next;
+    clientSpawn = ClientSpawn.of(respawn, clientSpawn.hardcore());
   }
 
   /**
@@ -271,6 +269,7 @@ public final class SeamlessSwitchState {
     waypoints.clear();
     if (effectsToo) {
       effects.clear();
+      attributes.clear();
     }
   }
 
@@ -286,6 +285,7 @@ public final class SeamlessSwitchState {
     chunks.clear();
     entities.clear();
     effects.clear();
+    attributes.clear();
     waypoints.clear();
   }
 
@@ -320,6 +320,21 @@ public final class SeamlessSwitchState {
             effects.add(effect);
           } else {
             effects.remove(effect);
+          }
+        }
+      } else if (id == ids.updateAttributes()) {
+        if (ProtocolUtils.readVarInt(buf) == clientEntityId) {
+          int count = ProtocolUtils.readVarInt(buf);
+          for (int i = 0; i < count; i++) {
+            int attrId = ProtocolUtils.readVarInt(buf);
+            double base = buf.readDouble();
+            int modifiers = ProtocolUtils.readVarInt(buf);
+            for (int m = 0; m < modifiers; m++) {
+              ProtocolUtils.readString(buf);
+              buf.readDouble();
+              ProtocolUtils.readVarInt(buf);
+            }
+            attributes.putIfAbsent(attrId, ids.defaultPlayerAttributeBase(attrId, base));
           }
         }
       } else if (id == ids.trackedWaypoint()) {
@@ -361,6 +376,10 @@ public final class SeamlessSwitchState {
 
   public IntOpenHashSet effects() {
     return effects;
+  }
+
+  public Int2DoubleMap attributes() {
+    return attributes;
   }
 
   public Map<ByteBuffer, byte[]> waypoints() {

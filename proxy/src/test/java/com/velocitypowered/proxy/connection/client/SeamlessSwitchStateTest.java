@@ -20,9 +20,16 @@ package com.velocitypowered.proxy.connection.client;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.velocitypowered.api.network.ProtocolVersion;
+import com.velocitypowered.proxy.connection.registry.DimensionInfo;
 import com.velocitypowered.proxy.protocol.MinecraftPacket;
+import com.velocitypowered.proxy.protocol.ProtocolUtils;
+import com.velocitypowered.proxy.protocol.packet.JoinGamePacket;
 import com.velocitypowered.proxy.protocol.packet.PluginMessagePacket;
+import com.velocitypowered.proxy.protocol.packet.RespawnPacket;
+import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -31,6 +38,14 @@ class SeamlessSwitchStateTest {
 
   private static PluginMessagePacket brand() {
     return new PluginMessagePacket("minecraft:brand", Unpooled.buffer().writeByte(0));
+  }
+
+  private static JoinGamePacket joinGame(int entityId, String levelName) {
+    JoinGamePacket join = new JoinGamePacket();
+    join.setEntityId(entityId);
+    join.setDimension(0);
+    join.setDimensionInfo(new DimensionInfo("", levelName, false, false, ProtocolVersion.MINECRAFT_26_1));
+    return join;
   }
 
   @Test
@@ -59,5 +74,85 @@ class SeamlessSwitchStateTest {
     assertSame(nextList, state.takeDeferredForJoin());
     assertEquals(1, next.refCnt());
     next.release();
+  }
+
+  @Test
+  void tracksSelfAttributesAndResetsToPlayerDefaults() {
+    SeamlessPacketIds ids = SeamlessPacketIds.forVersion(ProtocolVersion.MINECRAFT_26_1);
+    SeamlessSwitchState state = new SeamlessSwitchState();
+    state.onClientJoinGame(joinGame(42, "minecraft:overworld"));
+
+    // Other entity's attributes are ignored.
+    ByteBuf other = Unpooled.buffer();
+    ProtocolUtils.writeVarInt(other, ids.updateAttributes());
+    ProtocolUtils.writeVarInt(other, 99);
+    ProtocolUtils.writeVarInt(other, 1);
+    ProtocolUtils.writeVarInt(other, 5); // block_break_speed
+    other.writeDouble(0.0);
+    ProtocolUtils.writeVarInt(other, 0);
+    state.trackClientbound(other, ids);
+    other.release();
+    assertTrue(state.attributes().isEmpty());
+
+    // Self attributes (including transient modifiers like Nexo's -1.0 block_break_speed) are tracked
+    // with their vanilla player default base values.
+    ByteBuf self = Unpooled.buffer();
+    ProtocolUtils.writeVarInt(self, ids.updateAttributes());
+    ProtocolUtils.writeVarInt(self, 42);
+    ProtocolUtils.writeVarInt(self, 2);
+    // block_break_speed (id 5): default 1.0, modified with a -1.0 multiply_total modifier
+    ProtocolUtils.writeVarInt(self, 5);
+    self.writeDouble(0.25);
+    ProtocolUtils.writeVarInt(self, 1);
+    ProtocolUtils.writeString(self, "nexo:breaker");
+    self.writeDouble(-1.0);
+    ProtocolUtils.writeVarInt(self, 2);
+    // block_interaction_range (id 6): default 4.5
+    ProtocolUtils.writeVarInt(self, 6);
+    self.writeDouble(0.0);
+    ProtocolUtils.writeVarInt(self, 0);
+    state.trackClientbound(self, ids);
+    self.release();
+
+    assertEquals(2, state.attributes().size());
+    assertEquals(1.0, state.attributes().get(5));
+    assertEquals(4.5, state.attributes().get(6));
+
+    // Same-backend world change keeps attributes; cross-backend switch clears them.
+    state.onSwitchWithoutJoinGame(false);
+    assertEquals(2, state.attributes().size());
+    state.onSwitchWithoutJoinGame(true);
+    assertTrue(state.attributes().isEmpty());
+  }
+
+  @Test
+  void respawnAlwaysClearsClientWorldState() {
+    SeamlessPacketIds ids = SeamlessPacketIds.forVersion(ProtocolVersion.MINECRAFT_26_1);
+    SeamlessSwitchState state = new SeamlessSwitchState();
+    state.onClientJoinGame(joinGame(42, "minecraft:the_nether"));
+
+    ByteBuf chunk = Unpooled.buffer();
+    ProtocolUtils.writeVarInt(chunk, ids.levelChunkWithLight());
+    chunk.writeInt(1);
+    chunk.writeInt(2);
+    state.trackClientbound(chunk, ids);
+    chunk.release();
+
+    ByteBuf attr = Unpooled.buffer();
+    ProtocolUtils.writeVarInt(attr, ids.updateAttributes());
+    ProtocolUtils.writeVarInt(attr, 42);
+    ProtocolUtils.writeVarInt(attr, 1);
+    ProtocolUtils.writeVarInt(attr, 5);
+    attr.writeDouble(1.0);
+    ProtocolUtils.writeVarInt(attr, 0);
+    state.trackClientbound(attr, ids);
+    attr.release();
+
+    RespawnPacket sameLevelRespawn =
+        RespawnPacket.fromJoinGame(joinGame(42, "minecraft:the_nether"));
+    state.onClientRespawn(sameLevelRespawn);
+
+    assertTrue(state.chunks().isEmpty());
+    assertTrue(state.attributes().isEmpty());
   }
 }
