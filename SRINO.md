@@ -31,19 +31,27 @@ dimension, `ClientPacketListener.startWaitingForNewLevel`), so a switch without 
   logs `[seamless] X -> Y: loading screen (<reason>)`. Same entity id needs SparklySlimePaper
   `stable-player-entity-ids` (id = `0x40000000 | uuid hash`, galsever/SparklySlimePaper 5b14e6c2).
 - The proxy peeks raw backend packets (`SeamlessSwitchState.trackClientbound`) for chunks, entities,
-  the player's effects and waypoints, and on the switch sends forget chunk, remove entities, remove
-  effects, untrack waypoints, close container, stop sounds, stop rain, gamemode, death screen,
-  limited crafting, debug info, view and simulation distance, camera as raw packets
+  the player's effects, self attributes and waypoints, and on the switch sends forget chunk, remove
+  entities, remove effects, reset tracked self attributes (vanilla player default base values with
+  0 modifiers, so transient modifiers like Nexo's `block_break_speed` `-1.0` do not stick when the
+  new backend only syncs modified attributes), reset self `SynchedEntityData` flags (`index 0`
+  shared flags and `index 8` living entity flags, clearing stuck `isUsingItem` / riptide), untrack
+  waypoints, close container, stop sounds, stop rain, gamemode, death screen, limited crafting,
+  debug info, view and simulation distance, camera as raw packets
   (`ClientPlaySessionHandler.doSwitchWithoutLoadingScreen`), and PlayerLoaded to the backend.
-  Everything else (chunks, position, inventory, attributes, abilities, health, time, border,
-  difficulty, tab list) the new backend sends on join.
+  Everything else (chunks, position, inventory, non-default attributes, abilities, health, time,
+  border, difficulty, tab list) the new backend sends on join.
+- `SeamlessSwitchState.onClientRespawn` clears all tracked client world state (chunks, entities,
+  effects, waypoints, attributes) unconditionally, matching 1.20.5+ `ClientPacketListener.handleRespawn`.
 - The tab list is cleared except the player's own entry: the client keeps its player, which caches
   that entry and reads its game mode from it (spectator noclip, the spectator head in F5). A removed
   and re-added own entry stays frozen at the old server's game mode (`VelocityTabList.clearAllExcept`).
 - The client stops ticking its player while no chunk is loaded under it, so it waits in place until
   the new chunks arrive (no fall).
-- Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.3); add a column for every new
-  Minecraft version, older clients keep the loading screen.
+- Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.3, including `updateAttributes`,
+  `setEntityData` and the built-in player attribute default table); add a column for every new
+  Minecraft version (and update the attribute defaults if Mojang adds built-in attributes), older
+  clients keep the loading screen.
 - Test: `srino/e2e/seamless-noscreen.mjs` (two local SparklySlimePaper 26.1.2 + PicoLimbo + mineflayer
   26.1 bot, 58/58 on 2026-10-19).
 
