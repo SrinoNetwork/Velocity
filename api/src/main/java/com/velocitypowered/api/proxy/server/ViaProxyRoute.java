@@ -8,6 +8,9 @@
 package com.velocitypowered.api.proxy.server;
 
 import com.google.common.base.Preconditions;
+import com.google.common.net.HostAndPort;
+import com.velocitypowered.api.network.ProtocolVersion;
+import java.net.InetSocketAddress;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
 /**
@@ -86,6 +89,45 @@ public record ViaProxyRoute(String targetHostPort, String targetProtocolVersion)
       sanitizedVhost = sanitizedVhost.substring(0, maxVhostLength);
     }
     return sanitizedVhost + suffix;
+  }
+
+  /**
+   * Returns {@code true} when {@code clientVersion} natively matches {@link #targetProtocolVersion},
+   * meaning Velocity can connect directly to {@link #targetSocketAddress()} and bypass ViaProxy.
+   *
+   * @param clientVersion the connecting player's protocol version
+   * @return {@code true} if no protocol translation is needed
+   */
+  public boolean matchesProtocol(@Nullable ProtocolVersion clientVersion) {
+    if (clientVersion == null || clientVersion == ProtocolVersion.UNKNOWN) {
+      return false;
+    }
+    for (String supported : clientVersion.getVersionsSupportedBy()) {
+      if (supported.equalsIgnoreCase(targetProtocolVersion)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Parses {@link #targetHostPort} into an unresolved {@link InetSocketAddress} (defaulting to port
+   * 25565) for direct backend connections when bypassing ViaProxy.
+   *
+   * @return unresolved backend socket address, or {@code null} if {@link #targetHostPort} cannot be
+   *     parsed
+   */
+  public @Nullable InetSocketAddress targetSocketAddress() {
+    try {
+      HostAndPort parsed = HostAndPort.fromString(targetHostPort).withDefaultPort(25565);
+      String host = parsed.getHost();
+      if (host.isEmpty()) {
+        return null;
+      }
+      return InetSocketAddress.createUnresolved(host, parsed.getPort());
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
   }
 
   private static String sanitizeVhost(@Nullable String vhost) {

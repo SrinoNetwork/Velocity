@@ -104,7 +104,7 @@ public class VelocityServerConnection implements MinecraftConnectionAssociation,
     // switches.
     server.createBootstrap(proxyPlayer.getConnection().eventLoop())
         .handler(server.getBackendChannelInitializer())
-        .connect(registeredServer.getServerInfo().getAddress())
+        .connect(resolveConnectAddress())
         .addListener((ChannelFutureListener) future -> {
           if (future.isSuccess()) {
             connection = new MinecraftConnection(future.channel(), server,
@@ -195,6 +195,21 @@ public class VelocityServerConnection implements MinecraftConnectionAssociation,
     mc.flush();
   }
 
+  java.net.InetSocketAddress resolveConnectAddress() {
+    Optional<ViaProxyRoute> viaProxyRoute = server.getViaProxyRoute(
+        registeredServer.getServerInfo().getName());
+    if (viaProxyRoute.isPresent()) {
+      ViaProxyRoute route = viaProxyRoute.get();
+      if (route.matchesProtocol(proxyPlayer.getConnection().getProtocolVersion())) {
+        java.net.InetSocketAddress direct = route.targetSocketAddress();
+        if (direct != null) {
+          return direct;
+        }
+      }
+    }
+    return registeredServer.getServerInfo().getAddress();
+  }
+
   String resolveHandshakeServerAddress(PlayerInfoForwarding forwardingMode, String playerVhost) {
     if (forwardingMode == PlayerInfoForwarding.LEGACY) {
       return createLegacyForwardingAddress();
@@ -203,13 +218,19 @@ public class VelocityServerConnection implements MinecraftConnectionAssociation,
       return createBungeeGuardForwardingAddress(secret);
     }
     // Srino: shared ViaProxy (WildcardDomainHandling.INTERNAL) routes by
-    // <vhost>\u0007<targetHost:port>\u0007<version>. Modern forwarding sends player info in the
-    // velocity:player_info LoginPluginMessage, leaving HandshakePacket.serverAddress free.
+    // <vhost>\u0007<targetHost:port>\u0007<version>. When the client natively matches the target
+    // protocol version, Velocity connects straight to the backend and skips ViaProxy.
     Optional<ViaProxyRoute> viaProxyRoute = server.getViaProxyRoute(
         registeredServer.getServerInfo().getName());
     if (viaProxyRoute.isPresent()) {
-      return viaProxyRoute.get().formatHandshakeAddress(playerVhost);
-    } else if (proxyPlayer.getConnection().getType() == ConnectionTypes.LEGACY_FORGE) {
+      ViaProxyRoute route = viaProxyRoute.get();
+      boolean bypass = route.matchesProtocol(proxyPlayer.getConnection().getProtocolVersion())
+          && route.targetSocketAddress() != null;
+      if (!bypass) {
+        return route.formatHandshakeAddress(playerVhost);
+      }
+    }
+    if (proxyPlayer.getConnection().getType() == ConnectionTypes.LEGACY_FORGE) {
       return playerVhost + HANDSHAKE_HOSTNAME_TOKEN;
     } else if (proxyPlayer.getConnection().getType() instanceof ModernForgeConnectionType forgeConnection) {
       return playerVhost + forgeConnection.getModernToken();

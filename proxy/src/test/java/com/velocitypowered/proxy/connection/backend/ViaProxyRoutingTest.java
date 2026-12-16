@@ -49,12 +49,18 @@ class ViaProxyRoutingTest {
 
   private static VelocityServerConnection newConnection(VelocityServer server,
       String serverName, String host, int port) {
+    return newConnection(server, serverName, host, port, ProtocolVersion.MINECRAFT_1_21_4);
+  }
+
+  private static VelocityServerConnection newConnection(VelocityServer server,
+      String serverName, String host, int port, ProtocolVersion clientVersion) {
     ServerInfo info = new ServerInfo(serverName, InetSocketAddress.createUnresolved(host, port));
-    VelocityRegisteredServer registeredServer = new VelocityRegisteredServer(server, info);
     ConnectedPlayer player = mock(ConnectedPlayer.class);
     MinecraftConnection playerConn = mock(MinecraftConnection.class);
     when(player.getConnection()).thenReturn(playerConn);
     when(playerConn.getType()).thenReturn(ConnectionTypes.VANILLA);
+    when(playerConn.getProtocolVersion()).thenReturn(clientVersion);
+    VelocityRegisteredServer registeredServer = new VelocityRegisteredServer(server, info);
     return new VelocityServerConnection(registeredServer, null, player, server);
   }
 
@@ -81,10 +87,36 @@ class ViaProxyRoutingTest {
         server, "minestom-a", "viaproxy.modes.svc.cluster.local", 25565);
 
     String expected = "play.srino.net\u000710.42.1.15:25565\u000726.4";
+    assertEquals(InetSocketAddress.createUnresolved("viaproxy.modes.svc.cluster.local", 25565),
+        conn.resolveConnectAddress());
     assertEquals(expected,
         conn.resolveHandshakeServerAddress(PlayerInfoForwarding.MODERN, "play.srino.net"));
     assertEquals(expected,
         conn.resolveHandshakeServerAddress(PlayerInfoForwarding.NONE, "play.srino.net"));
+  }
+
+  @Test
+  void matchingClientVersionBypassesViaProxyDirectlyToBackend() {
+    VelocityServer server = mock(VelocityServer.class);
+    ViaProxyRoute route = new ViaProxyRoute("10.42.1.15:25565", "26.4");
+    when(server.getViaProxyRoute("minestom-a")).thenReturn(Optional.of(route));
+
+    VelocityServerConnection nativeConn = newConnection(
+        server, "minestom-a", "viaproxy.modes.svc.cluster.local", 25565,
+        ProtocolVersion.MINECRAFT_26_4);
+    assertEquals(InetSocketAddress.createUnresolved("10.42.1.15", 25565),
+        nativeConn.resolveConnectAddress());
+    assertEquals("play.srino.net",
+        nativeConn.resolveHandshakeServerAddress(PlayerInfoForwarding.MODERN, "play.srino.net"));
+
+    // Newer or older versions still go through shared ViaProxy
+    VelocityServerConnection newerConn = newConnection(
+        server, "minestom-a", "viaproxy.modes.svc.cluster.local", 25565,
+        ProtocolVersion.MINECRAFT_26_4_1);
+    assertEquals(InetSocketAddress.createUnresolved("viaproxy.modes.svc.cluster.local", 25565),
+        newerConn.resolveConnectAddress());
+    assertEquals("play.srino.net\u000710.42.1.15:25565\u000726.4",
+        newerConn.resolveHandshakeServerAddress(PlayerInfoForwarding.MODERN, "play.srino.net"));
   }
 
   @Test
