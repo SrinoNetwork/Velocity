@@ -36,6 +36,7 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.proxy.server.ViaProxyRoute;
 import com.velocitypowered.api.util.Favicon;
 import com.velocitypowered.api.util.GameProfile;
 import com.velocitypowered.api.util.ProxyVersion;
@@ -47,6 +48,7 @@ import com.velocitypowered.proxy.command.builtin.ServerCommand;
 import com.velocitypowered.proxy.command.builtin.ShutdownCommand;
 import com.velocitypowered.proxy.command.builtin.VelocityCommand;
 import com.velocitypowered.proxy.config.VelocityConfiguration;
+import com.velocitypowered.proxy.connection.backend.ViaProxyRoutes;
 import com.velocitypowered.proxy.connection.client.ConnectedPlayer;
 import com.velocitypowered.proxy.connection.player.resourcepack.VelocityResourcePackInfo;
 import com.velocitypowered.proxy.connection.util.ServerListPingHandler;
@@ -159,6 +161,7 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
   private @MonotonicNonNull VelocityConfiguration configuration;
   private @MonotonicNonNull KeyPair serverKeyPair;
   private final ServerMap servers;
+  private final ViaProxyRoutes viaProxyRoutes;
   private final VelocityCommandManager commandManager;
   private final AtomicBoolean shutdownInProgress = new AtomicBoolean(false);
   private boolean shutdown = false;
@@ -185,6 +188,7 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
     console = new VelocityConsole(this);
     cm = new ConnectionManager(this);
     servers = new ServerMap(this);
+    viaProxyRoutes = ViaProxyRoutes.fromSystemProperty();
     serverListPingHandler = new ServerListPingHandler(this);
     this.options = options;
   }
@@ -867,6 +871,21 @@ public class VelocityServer implements ProxyServer, ForwardingAudience {
   @Override
   public void unregisterServer(ServerInfo server) {
     servers.unregister(server);
+  }
+
+  @Override
+  public void setViaProxyRoute(String serverName, ViaProxyRoute route) {
+    viaProxyRoutes.put(serverName, route);
+  }
+
+  @Override
+  public void clearViaProxyRoute(String serverName) {
+    viaProxyRoutes.remove(serverName);
+  }
+
+  @Override
+  public Optional<ViaProxyRoute> getViaProxyRoute(String serverName) {
+    return viaProxyRoutes.get(serverName);
   }
 
   @Override

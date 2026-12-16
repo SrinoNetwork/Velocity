@@ -34,6 +34,7 @@ import com.velocitypowered.api.proxy.server.PingOptions;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.proxy.server.ServerPing;
+import com.velocitypowered.api.proxy.server.ViaProxyRoute;
 import com.velocitypowered.proxy.VelocityServer;
 import com.velocitypowered.proxy.connection.MinecraftConnection;
 import com.velocitypowered.proxy.connection.backend.VelocityServerConnection;
@@ -54,6 +55,7 @@ import io.netty.channel.EventLoop;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -81,6 +83,10 @@ public class VelocityRegisteredServer implements RegisteredServer, ForwardingAud
   @Override
   public ServerInfo getServerInfo() {
     return serverInfo;
+  }
+
+  Optional<ViaProxyRoute> getViaProxyRoute() {
+    return server == null ? Optional.empty() : server.getViaProxyRoute(serverInfo.getName());
   }
 
   @Override

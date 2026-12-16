@@ -48,7 +48,7 @@ dimension, `ClientPacketListener.startWaitingForNewLevel`), so a switch without 
   and re-added own entry stays frozen at the old server's game mode (`VelocityTabList.clearAllExcept`).
 - The client stops ticking its player while no chunk is loaded under it, so it waits in place until
   the new chunks arrive (no fall).
-- Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.3, including `updateAttributes`,
+- Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.4.1, including `updateAttributes`,
   `setEntityData` and the built-in player attribute default table); add a column for every new
   Minecraft version (and update the attribute defaults if Mojang adds built-in attributes), older
   clients keep the loading screen.
@@ -66,3 +66,22 @@ worlds are all flat overworlds), the dimension key no longer blocks a switch wit
   The backend sends the new world's chunks, position, border, time and spawn right after, like on a far teleport.
 - Backends need the same player entity id (srinocore `sessions.stableEntityIds` or SparklySlimePaper).
 - Measured with srinocore `demo/border-e2e` step `screens` (SEAMLESS=0 vs 1).
+
+### Shared ViaProxy `INTERNAL` routing (`-Dvelocity.srino.viaProxyTargets` and `ProxyServer` API)
+Opt-in handshake rewriting for backends fronted by a shared ViaProxy Deployment configured with
+`wildcard-domain-handling: INTERNAL` (for example, MC 26.4 Minestom pods behind a single ViaProxy
+service while Paper backends stay on 26.1.2).
+- Register the backend in Velocity pointing at the shared ViaProxy address (e.g.
+  `viaproxy.modes.svc.cluster.local:25565`) and configure a `ViaProxyRoute` for its server name via:
+  - JVM property: `-Dvelocity.srino.viaProxyTargets=minestom-a=10.42.1.15:25565@26.4,minestom-b=10.42.2.20:25565@26.4`
+  - Runtime API (e.g. from `SrinoProxy` reading NATS KV `instances`):
+    `proxy.setViaProxyTarget(serverName, targetHostPort, targetProtocolVersion)`,
+    `proxy.setViaProxyRoute(serverName, route)`, `proxy.clearViaProxyRoute(serverName)`.
+- On login (`VelocityServerConnection.startHandshake`) and status ping (`PingSessionHandler.activated`),
+  routed servers send `<playerVhost>\u0007<targetHost:port>\u0007<targetProtocolVersion>` in
+  `HandshakePacket.serverAddress`. Unrouted servers (all Paper backends) are completely untouched.
+- Works cleanly with `player-info-forwarding-mode = "modern"` (Modern forwarding carries player data
+  in the `velocity:player_info` LoginPluginMessage, leaving `HandshakePacket.serverAddress` free).
+- `ViaProxyRoute.formatHandshakeAddress` truncates `\u0007`, `\0`, and `?` from untrusted client
+  hostnames to prevent target injection and keeps the formatted string within 255 characters for
+  pre-26.4 client compatibility.

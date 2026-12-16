@@ -16,6 +16,7 @@ import com.velocitypowered.api.proxy.messages.ChannelRegistrar;
 import com.velocitypowered.api.proxy.player.ResourcePackInfo;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.proxy.server.ViaProxyRoute;
 import com.velocitypowered.api.scheduler.Scheduler;
 import com.velocitypowered.api.util.ProxyVersion;
 import java.net.InetSocketAddress;
@@ -141,6 +142,48 @@ public interface ProxyServer extends Audience {
    * @param server the server to unregister
    */
   void unregisterServer(ServerInfo server);
+
+  /**
+   * Configures a shared ViaProxy {@code WildcardDomainHandling.INTERNAL} target for the named
+   * backend server. When set, handshakes to this server send
+   * {@code <vhost>\u0007<targetHostPort>\u0007<targetProtocolVersion>} instead of {@code <vhost>}.
+   *
+   * @param serverName the registered server name (case-insensitive)
+   * @param route      the ViaProxy target route
+   */
+  default void setViaProxyRoute(String serverName, ViaProxyRoute route) {
+    throw new UnsupportedOperationException("ViaProxy routing is not supported by this proxy");
+  }
+
+  /**
+   * Convenience overload for {@link #setViaProxyRoute(String, ViaProxyRoute)}.
+   *
+   * @param serverName            the registered server name (case-insensitive)
+   * @param targetHostPort        target backend host and port (e.g. {@code 10.42.1.15:25565})
+   * @param targetProtocolVersion target Minecraft protocol name (e.g. {@code 26.4})
+   */
+  default void setViaProxyTarget(String serverName, String targetHostPort,
+      String targetProtocolVersion) {
+    setViaProxyRoute(serverName, new ViaProxyRoute(targetHostPort, targetProtocolVersion));
+  }
+
+  /**
+   * Clears any ViaProxy {@code INTERNAL} route configured for the named backend server.
+   *
+   * @param serverName the registered server name (case-insensitive)
+   */
+  default void clearViaProxyRoute(String serverName) {
+  }
+
+  /**
+   * Looks up the ViaProxy {@code INTERNAL} route configured for the named backend server.
+   *
+   * @param serverName the registered server name (case-insensitive)
+   * @return the configured route, or empty if the server connects directly
+   */
+  default Optional<ViaProxyRoute> getViaProxyRoute(String serverName) {
+    return Optional.empty();
+  }
 
   /**
    * Returns an instance of {@link CommandSource} that can be used to determine if the command is

@@ -29,6 +29,7 @@ import com.velocitypowered.api.proxy.messages.ChannelIdentifier;
 import com.velocitypowered.api.proxy.messages.PluginMessageEncoder;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.proxy.server.ViaProxyRoute;
 import com.velocitypowered.proxy.VelocityServer;
 import com.velocitypowered.proxy.config.PlayerInfoForwarding;
 import com.velocitypowered.proxy.connection.ConnectionTypes;
@@ -175,18 +176,7 @@ public class VelocityServerConnection implements MinecraftConnectionAssociation,
     HandshakePacket handshake = new HandshakePacket();
     handshake.setIntent(HandshakeIntent.LOGIN);
     handshake.setProtocolVersion(protocolVersion);
-    if (forwardingMode == PlayerInfoForwarding.LEGACY) {
-      handshake.setServerAddress(createLegacyForwardingAddress());
-    } else if (forwardingMode == PlayerInfoForwarding.BUNGEEGUARD) {
-      byte[] secret = server.getConfiguration().getForwardingSecret();
-      handshake.setServerAddress(createBungeeGuardForwardingAddress(secret));
-    } else if (proxyPlayer.getConnection().getType() == ConnectionTypes.LEGACY_FORGE) {
-      handshake.setServerAddress(playerVhost + HANDSHAKE_HOSTNAME_TOKEN);
-    } else if (proxyPlayer.getConnection().getType() instanceof ModernForgeConnectionType forgeConnection) {
-      handshake.setServerAddress(playerVhost + forgeConnection.getModernToken());
-    } else {
-      handshake.setServerAddress(playerVhost);
-    }
+    handshake.setServerAddress(resolveHandshakeServerAddress(forwardingMode, playerVhost));
 
     handshake.setPort(proxyPlayer.getVirtualHost()
             .orElseGet(() -> registeredServer.getServerInfo().getAddress())
@@ -203,6 +193,29 @@ public class VelocityServerConnection implements MinecraftConnectionAssociation,
               proxyPlayer.getIdentifiedKey()));
     }
     mc.flush();
+  }
+
+  String resolveHandshakeServerAddress(PlayerInfoForwarding forwardingMode, String playerVhost) {
+    if (forwardingMode == PlayerInfoForwarding.LEGACY) {
+      return createLegacyForwardingAddress();
+    } else if (forwardingMode == PlayerInfoForwarding.BUNGEEGUARD) {
+      byte[] secret = server.getConfiguration().getForwardingSecret();
+      return createBungeeGuardForwardingAddress(secret);
+    }
+    // Srino: shared ViaProxy (WildcardDomainHandling.INTERNAL) routes by
+    // <vhost>\u0007<targetHost:port>\u0007<version>. Modern forwarding sends player info in the
+    // velocity:player_info LoginPluginMessage, leaving HandshakePacket.serverAddress free.
+    Optional<ViaProxyRoute> viaProxyRoute = server.getViaProxyRoute(
+        registeredServer.getServerInfo().getName());
+    if (viaProxyRoute.isPresent()) {
+      return viaProxyRoute.get().formatHandshakeAddress(playerVhost);
+    } else if (proxyPlayer.getConnection().getType() == ConnectionTypes.LEGACY_FORGE) {
+      return playerVhost + HANDSHAKE_HOSTNAME_TOKEN;
+    } else if (proxyPlayer.getConnection().getType() instanceof ModernForgeConnectionType forgeConnection) {
+      return playerVhost + forgeConnection.getModernToken();
+    } else {
+      return playerVhost;
+    }
   }
 
   public @Nullable MinecraftConnection getConnection() {

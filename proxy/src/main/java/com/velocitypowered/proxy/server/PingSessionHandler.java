@@ -21,6 +21,7 @@ import com.velocitypowered.api.network.HandshakeIntent;
 import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerPing;
+import com.velocitypowered.api.proxy.server.ViaProxyRoute;
 import com.velocitypowered.proxy.VelocityServer;
 import com.velocitypowered.proxy.connection.MinecraftConnection;
 import com.velocitypowered.proxy.connection.MinecraftSessionHandler;
@@ -30,6 +31,7 @@ import com.velocitypowered.proxy.protocol.packet.StatusRequestPacket;
 import com.velocitypowered.proxy.protocol.packet.StatusResponsePacket;
 import io.netty.channel.EventLoop;
 import java.io.IOException;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -58,8 +60,7 @@ public class PingSessionHandler implements MinecraftSessionHandler {
   public void activated() {
     HandshakePacket handshake = new HandshakePacket();
     handshake.setIntent(HandshakeIntent.STATUS);
-    handshake.setServerAddress(this.virtualHostString == null || this.virtualHostString.isEmpty()
-            ? server.getServerInfo().getAddress().getHostString() : this.virtualHostString);
+    handshake.setServerAddress(resolveHandshakeServerAddress());
     handshake.setPort(server.getServerInfo().getAddress().getPort());
     handshake.setProtocolVersion(version);
     connection.delayedWrite(handshake);
@@ -69,6 +70,18 @@ public class PingSessionHandler implements MinecraftSessionHandler {
     connection.delayedWrite(StatusRequestPacket.INSTANCE);
 
     connection.flush();
+  }
+
+  String resolveHandshakeServerAddress() {
+    String baseAddress = this.virtualHostString == null || this.virtualHostString.isEmpty()
+        ? server.getServerInfo().getAddress().getHostString() : this.virtualHostString;
+    if (server instanceof VelocityRegisteredServer registeredServer) {
+      Optional<ViaProxyRoute> route = registeredServer.getViaProxyRoute();
+      if (route.isPresent()) {
+        return route.get().formatHandshakeAddress(baseAddress);
+      }
+    }
+    return baseAddress;
   }
 
   @Override
