@@ -24,7 +24,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
  * Srino: play packet ids the switch without loading screen reads from backends (to track what a
  * backend created on the client) and writes to the client. The proxy does not decode these
  * packets, so they are peeked from or written as raw bytes. Ids come from the ViaVersion packet
- * enums (ClientboundPackets1_21_2 .. 26_3); -1 means the packet
+ * enums (ClientboundPackets1_21_2 .. 26_4); -1 means the packet
  * does not exist in that version.
  *
  * @param forgetLevelChunk     clientbound, long chunk pos
@@ -78,6 +78,8 @@ public record SeamlessPacketIds(int forgetLevelChunk, int levelChunkWithLight, i
       0x4D, 0x84, 0x4E, 0x26, 0x5F, 0x6F, 0x22, 0x11, 0x77, 0x8A, 0x5D, 0x83, 0x63, true);
   private static final SeamlessPacketIds V26_3 = new SeamlessPacketIds(0x26, 0x2E, 0x01, -1,
       0x4E, 0x87, 0x4F, 0x27, 0x61, 0x71, 0x22, 0x11, 0x79, 0x8D, 0x5F, 0x86, 0x65, true);
+  private static final SeamlessPacketIds V26_4 = new SeamlessPacketIds(0x27, 0x2F, 0x01, -1,
+      0x4F, 0x88, 0x50, 0x28, 0x62, 0x72, 0x23, 0x12, 0x7A, 0x8E, 0x60, 0x87, 0x66, true);
 
   /**
    * Returns the vanilla player default base value for a built-in attribute registry id, or
@@ -90,12 +92,15 @@ public record SeamlessPacketIds(int forgetLevelChunk, int levelChunkWithLight, i
 
   /**
    * Returns the ids for a protocol version, null when the version is not supported (older than
-   * 1.21.4 or newer than 26.3).
+   * 1.21.4 or newer than 26.4.1).
    */
   public static @Nullable SeamlessPacketIds forVersion(ProtocolVersion version) {
     if (version.lessThan(ProtocolVersion.MINECRAFT_1_21_4)
-        || version.greaterThan(ProtocolVersion.MINECRAFT_26_3)) {
+        || version.greaterThan(ProtocolVersion.MINECRAFT_26_4_1)) {
       return null;
+    }
+    if (version.noLessThan(ProtocolVersion.MINECRAFT_26_4)) {
+      return V26_4;
     }
     if (version.noLessThan(ProtocolVersion.MINECRAFT_26_3)) {
       return V26_3;
