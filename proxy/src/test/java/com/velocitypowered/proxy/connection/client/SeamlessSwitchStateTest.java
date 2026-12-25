@@ -126,6 +126,30 @@ class SeamlessSwitchStateTest {
   }
 
   @Test
+  void attributeDefaultsFollowTheIdsOfEachVersion() {
+    record Ids(ProtocolVersion version, int gravity, int maxHealth, int movementSpeed, int scale,
+        int sneakingSpeed, int last) {}
+
+    for (Ids want : List.of(
+        new Ids(ProtocolVersion.MINECRAFT_1_21_4, 13, 18, 21, 24, 25, 31),
+        new Ids(ProtocolVersion.MINECRAFT_1_21_11, 14, 19, 22, 25, 26, 34),
+        new Ids(ProtocolVersion.MINECRAFT_26_1, 14, 19, 22, 25, 26, 34),
+        new Ids(ProtocolVersion.MINECRAFT_26_2, 18, 23, 26, 30, 31, 39),
+        new Ids(ProtocolVersion.MINECRAFT_26_3, 18, 23, 26, 30, 31, 39),
+        new Ids(ProtocolVersion.MINECRAFT_26_4_1, 18, 23, 26, 30, 31, 39))) {
+      SeamlessPacketIds ids = SeamlessPacketIds.forVersion(want.version());
+      String name = want.version().toString();
+      assertEquals(0.08, ids.defaultPlayerAttributeBase(want.gravity(), -1), name);
+      assertEquals(20.0, ids.defaultPlayerAttributeBase(want.maxHealth(), -1), name);
+      assertEquals(0.10000000149011612, ids.defaultPlayerAttributeBase(want.movementSpeed(), -1),
+          name);
+      assertEquals(1.0, ids.defaultPlayerAttributeBase(want.scale(), -1), name);
+      assertEquals(0.3, ids.defaultPlayerAttributeBase(want.sneakingSpeed(), -1), name);
+      assertEquals(want.last() + 1, ids.attributeDefaults().length, name);
+    }
+  }
+
+  @Test
   void respawnAlwaysClearsClientWorldState() {
     SeamlessPacketIds ids = SeamlessPacketIds.forVersion(ProtocolVersion.MINECRAFT_26_1);
     SeamlessSwitchState state = new SeamlessSwitchState();

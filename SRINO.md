@@ -50,8 +50,10 @@ dimension, `ClientPacketListener.startWaitingForNewLevel`), so a switch without 
   the new chunks arrive (no fall).
 - Packet ids: `SeamlessPacketIds` (ViaVersion enums, 1.21.4 to 26.4.1, including `updateAttributes`,
   `setEntityData` and the built-in player attribute default table); add a column for every new
-  Minecraft version (and update the attribute defaults if Mojang adds built-in attributes), older
-  clients keep the loading screen.
+  Minecraft version (and update the attribute defaults if Mojang adds built-in attributes: ids are
+  alphabetical, so a new one shifts all behind it, as in 26.2; with the 1.21.6 table a 26.2+ client
+  got `movement_speed` 0.3 on backends that do not resend it, e.g. Pumpkin), older clients keep the
+  loading screen.
 - Test: `srino/e2e/seamless-noscreen.mjs` (two local SparklySlimePaper 26.1.2 + PicoLimbo + mineflayer
   26.1 bot, 58/58 on 2026-10-19).
 
