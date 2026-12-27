@@ -19,6 +19,12 @@ package com.velocitypowered.proxy.protocol.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.velocitypowered.api.network.ProtocolVersion;
+import com.velocitypowered.api.util.ProxyVersion;
+import com.velocitypowered.proxy.protocol.ProtocolUtils;
+import com.velocitypowered.proxy.protocol.packet.PluginMessagePacket;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
 class PluginMessageUtilTest {
@@ -49,5 +55,25 @@ class PluginMessageUtilTest {
         .transformLegacyToModernChannel("Example"));
     assertEquals("legacy:pskeepalive", PluginMessageUtil
         .transformLegacyToModernChannel("PS|KeepAlive"));
+  }
+
+  private static String rewrittenBrand() {
+    ByteBuf brand = Unpooled.buffer();
+    ProtocolUtils.writeString(brand, "Paper");
+    return PluginMessageUtil.readBrandMessage(PluginMessageUtil.rewriteMinecraftBrand(
+        new PluginMessagePacket("minecraft:brand", brand),
+        new ProxyVersion("Velocity", "Velocity Contributors", "1"),
+        ProtocolVersion.MINECRAFT_1_21).content());
+  }
+
+  @Test
+  void srinoBrandReplacesTheWholeBrand() {
+    assertEquals("Paper (Velocity)", rewrittenBrand());
+    System.setProperty("velocity.srino.brand", "SRINO.NET");
+    try {
+      assertEquals("SRINO.NET", rewrittenBrand());
+    } finally {
+      System.clearProperty("velocity.srino.brand");
+    }
   }
 }
